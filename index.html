@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#000000" />
+    <title>Wrap Cam</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app" data-mode="live">
+      <div id="stage">
+        <video id="video" playsinline muted autoplay></video>
+        <!-- view: the picture on screen, with effects. photo: the frozen frame, never shown. -->
+        <canvas id="view"></canvas>
+        <canvas id="photo" hidden></canvas>
+        <p id="empty" hidden>Pick a photo to start</p>
+        <!-- Frame around the chosen sticker -->
+        <div id="decal-box" hidden>
+          <button id="decal-delete" type="button" aria-label="Remove sticker">&times;</button>
+          <div id="decal-handle" aria-label="Turn and size"></div>
+        </div>
+      </div>
+
+      <div id="banner" role="status"></div>
+      <div id="status" data-state="busy"><span id="status-dot"></span><span id="status-text">Loading...</span></div>
+      <div id="message" role="alert" hidden></div>
+
+      <div id="controls">
+        <div id="photo-actions" hidden>
+          <button id="pick-btn" type="button">Pick a photo</button>
+          <button id="save-btn" type="button" hidden>Save</button>
+          <input id="file" type="file" accept="image/*" hidden />
+        </div>
+
+        <div id="panel" hidden></div>
+
+        <div id="tools">
+          <button class="tool" type="button" data-tool="color">Color</button>
+          <button class="tool" type="button" data-tool="rims">Rims</button>
+          <button class="tool photo-only" type="button" data-tool="livery">Livery</button>
+          <button class="tool photo-only" type="button" data-tool="decals">Decals</button>
+        </div>
+
+        <nav id="tabs">
+          <button class="tab" type="button" data-mode="live">Live</button>
+          <button class="tab" type="button" data-mode="photo">Photo</button>
+        </nav>
+      </div>
+
+      <div id="help" hidden>
+        <div id="help-card">
+          <h1>How it works</h1>
+          <ol>
+            <li>Point at your car</li>
+            <li>Tap the car</li>
+            <li>Pick a color</li>
+          </ol>
+          <button id="help-ok" type="button">Got it</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
