@@ -45,6 +45,10 @@ export function createRenderer(canvas) {
   const frameTex = makeTexture(gl);
   const maskTex = makeTexture(gl);
   const decalTex = makeTexture(gl);
+  const liveryTex = makeTexture(gl);
+  gl.uniform1i(gl.getUniformLocation(program, 'uLivery'), 3);
+  const uPattern = gl.getUniformLocation(program, 'uPattern');
+  const uStudied = gl.getUniformLocation(program, 'uStudied');
   gl.uniform1i(gl.getUniformLocation(program, 'uDecals'), 2);
   const uCar = gl.getUniformLocation(program, 'uCar');
   const uStickers = gl.getUniformLocation(program, 'uStickers');
@@ -58,6 +62,7 @@ export function createRenderer(canvas) {
 
   let hasMask = false;
   let hasDecals = false;
+  let hasLivery = false;
 
   return {
     // mask: Uint8Array of 0 to 255, or null to remove it.
@@ -70,12 +75,26 @@ export function createRenderer(canvas) {
       gl.uniform2f(uTexel, 1 / width, 1 / height);
     },
 
+    // on: true when the mask holds only the paint parts of a studied photo.
+    setStudied(on) {
+      gl.uniform1f(uStudied, on ? 1 : 0);
+    },
+
     // layer: a canvas with the stickers, the size of the picture. null hides them.
     setDecals(layer) {
       hasDecals = layer !== null;
       if (!hasDecals) return;
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, decalTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, layer);
+    },
+
+    // layer: a canvas with the livery pattern. null hides it.
+    setLivery(layer) {
+      hasLivery = layer !== null;
+      if (!hasLivery) return;
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, liveryTex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, layer);
     },
 
@@ -98,6 +117,7 @@ export function createRenderer(canvas) {
       gl.uniform1f(uOn, on ? 1 : 0);
       gl.uniform1f(uCar, hasMask ? 1 : 0);
       gl.uniform1f(uStickers, hasDecals ? 1 : 0);
+      gl.uniform1f(uPattern, hasMask && hasLivery ? 1 : 0);
       gl.uniform3fv(uBody, body);
       if (on) gl.uniform3fv(uColor, color);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

@@ -15,8 +15,8 @@ test.afterEach(() => {
   expect(errors).toEqual([]);
 });
 
-async function openApp(page) {
-  await page.goto(URL);
+async function openApp(page, url = URL) {
+  await page.goto(url);
   await page.getByRole('button', { name: 'Got it' }).click();
   // Wait for real frames from the test video.
   await page.waitForFunction(() => {
@@ -359,4 +359,178 @@ test('camera blocked: clear error on screen', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Got it' }).click();
   await expect(page.locator('#message')).toHaveText('Allow camera to start');
+});
+
+// Live: tap the car. Then Photo: open the livery panel.
+async function carInPhoto(page) {
+  await openApp(page);
+  await expect(page.locator('#status')).toHaveText('Tap the car', { timeout: 60000 });
+  await page.locator('#view').click();
+  await page.waitForFunction(() => window.wrapcam.stats.maskArea > 0.05, null, { timeout: 60000 });
+  await page.locator('.tab[data-mode="photo"]').click();
+  await page.waitForFunction(() => window.wrapcam.stats.box, null, { timeout: 60000 });
+  await page.locator('.tool[data-tool="livery"]').click();
+  return page.evaluate(() => window.wrapcam.stats.box);
+}
+
+test('livery: two tone darkens the low part of the car only', async ({ page }) => {
+  test.setTimeout(120000);
+  const box = await carInPhoto(page);
+  const x = box.x + box.w / 2;
+  const low = box.y + box.h * 0.85;
+  const high = box.y + box.h * 0.2;
+  const wallY = box.y > 0.2 ? box.y / 2 : (box.y + box.h + 1) / 2;
+  expect((await viewPixel(page, x, low)).r).toBeGreaterThan(120);
+
+  await page.locator('#panel .option[data-id="twotone"]').click();
+  await expect(page.locator('#message')).not.toHaveText('Coming soon');
+  await expect.poll(async () => (await viewPixel(page, x, low)).r).toBeLessThan(70);
+  // The top of the car keeps its paint. The wall keeps its gray.
+  const top = await viewPixel(page, x, high);
+  expect(top.r).toBeGreaterThan(top.b + 60);
+  const wall = await viewPixel(page, x, wallY);
+  expect(Math.abs(wall.r - wall.b)).toBeLessThan(30);
+  expect(wall.r).toBeGreaterThan(70);
+
+  // "None" takes the livery off.
+  await page.locator('#panel .option[data-id="none"]').click();
+  await expect.poll(async () => (await viewPixel(page, x, low)).r).toBeGreaterThan(120);
+
+  // Live shows no livery.
+  await page.locator('#panel .option[data-id="twotone"]').click();
+  await expect.poll(async () => (await viewPixel(page, x, low)).r).toBeLessThan(70);
+  await page.locator('.tab[data-mode="live"]').click();
+  await page.evaluate(() => document.getElementById('video').pause());
+  await expect
+    .poll(async () => {
+      const b = await page.evaluate(() => window.wrapcam.stats.box);
+      return (await viewPixel(page, b.x + b.w / 2, b.y + b.h * 0.85)).r;
+    })
+    .toBeGreaterThan(120);
+});
+
+test('livery before tapping the car: short hint', async ({ page }) => {
+  await openApp(page);
+  await page.locator('.tab[data-mode="photo"]').click();
+  await page.locator('.tool[data-tool="livery"]').click();
+  await page.locator('#panel .option[data-id="twotone"]').click();
+  await expect(page.locator('#message')).toHaveText('Tap the car first');
+  expect(await firstDecal(page)).toBeNull();
+});
+
+test('livery: a stripe is placed like a sticker, and None removes it', async ({ page }) => {
+  test.setTimeout(120000);
+  const box = await carInPhoto(page);
+  // The panel shows drawings of the pieces.
+  expect(await page.locator('#panel .option img').count()).toBeGreaterThanOrEqual(6);
+  await page.locator('#panel .option[data-id="stripe"]').click();
+  await expect(page.locator('#decal-box')).toBeVisible();
+  expect(await page.evaluate(() => window.wrapdecals.list[0].paint)).toBe(true);
+
+  // The white stripe is painted on the middle of the car.
+  const x = box.x + box.w / 2;
+  const y = box.y + box.h / 2;
+  await expect.poll(async () => (await viewPixel(page, x, y)).b).toBeGreaterThan(120);
+
+  // Drag it. The paint moves with it.
+  const start = await firstDecal(page);
+  const mid = await centerOf(page.locator('#decal-box'));
+  await page.mouse.move(mid.x, mid.y);
+  await page.mouse.down();
+  await page.mouse.move(mid.x, mid.y + 25, { steps: 5 });
+  await page.mouse.up();
+  expect((await firstDecal(page)).y).toBeGreaterThan(start.y + 0.02);
+  await expect.poll(async () => (await viewPixel(page, x, y)).b).toBeLessThan(90);
+
+  // Two pieces at once, then None removes all.
+  await page.locator('#panel .option[data-id="slashes"]').click();
+  expect(await page.evaluate(() => window.wrapdecals.list.length)).toBe(2);
+  await page.locator('#panel .option[data-id="none"]').click();
+  expect(await firstDecal(page)).toBeNull();
+  await expect(page.locator('#decal-box')).toBeHidden();
+});
+
+// The study is slow, so test mode only runs it when the link asks for it.
+test('study: the photo is studied, then paint and stripes use the result', async ({ page }) => {
+  test.setTimeout(420000);
+  await openApp(page, URL + '&study=1');
+  const status = page.locator('#status');
+  await expect(status).toHaveText('Tap the car', { timeout: 60000 });
+  await page.locator('#view').click();
+  await page.waitForFunction(() => window.wrapcam.stats.maskArea > 0.05, null, { timeout: 60000 });
+
+  // Photo: the study starts by itself and reports how far it is.
+  await page.locator('.tab[data-mode="photo"]').click();
+  await expect(status).toHaveText(/Studying the car \d+%/, { timeout: 60000 });
+  await expect(status).toHaveText('Car ready', { timeout: 300000 });
+  await expect(status).toHaveAttribute('data-state', 'ok');
+  const study = await page.evaluate(() => window.wrapcam.stats.study);
+  expect(study.pctPaint).toBeGreaterThan(50);
+  expect(study.seconds.total).toBeGreaterThan(0);
+
+  // The car takes the new color. The wall does not.
+  const box = await page.evaluate(() => window.wrapcam.stats.box);
+  const x = box.x + box.w / 2;
+  const y = box.y + box.h / 2;
+  // The color panel is open since the tap.
+  await expect(page.locator('#panel')).toHaveAttribute('data-tool', 'color');
+  await page.locator('#panel .option[data-id="blue"]').click();
+  await expect
+    .poll(async () => {
+      const p = await viewPixel(page, x, y);
+      return p.b - p.r;
+    })
+    .toBeGreaterThan(40);
+  const wall = await viewPixel(page, x, box.y > 0.2 ? box.y / 2 : (box.y + box.h + 1) / 2);
+  expect(Math.abs(wall.r - wall.b)).toBeLessThan(30);
+
+  // The red box has no hood and no doors: the app says so instead of drawing a wrong stripe.
+  await page.locator('.tool[data-tool="livery"]').click();
+  await page.locator('#panel .option[data-id="top"]').click();
+  await expect(page.locator('#message')).toHaveText('Top stripes need a photo that shows the hood');
+  await page.locator('#panel .option[data-id="side"]').click();
+  await expect(page.locator('#message')).toHaveText('Side stripe needs a photo that shows the doors');
+});
+
+test('livery: the stripes the app lays by itself wait for a studied car', async ({ page }) => {
+  await openApp(page);
+  await page.locator('.tab[data-mode="photo"]').click();
+  await page.locator('.tool[data-tool="livery"]').click();
+  await expect(page.locator('#panel .option[data-id="top"] .option-name')).toHaveText('Top stripes');
+  await expect(page.locator('#panel .option[data-id="side"] .option-name')).toHaveText('Side stripe');
+  await page.locator('#panel .option[data-id="top"]').click();
+  await expect(page.locator('#message')).toHaveText('Tap the car first');
+});
+
+test('photo: a stray tap keeps the car, the row shows what is on it, Start over clears it', async ({ page }) => {
+  await carInPhoto(page);
+  const chips = page.locator('#layers .chip');
+  // The first tap gave the car a color.
+  await expect(chips).toHaveText(['Red×']);
+  await page.locator('#panel .option[data-id="stripe"]').click();
+  await page.locator('#panel .option[data-id="stripe"]').click();
+  await expect(chips).toHaveText(['Red×', 'Stripe×', 'Stripe×']);
+
+  // Taps on the picture: the first lets the piece go, the next ones do nothing.
+  const point = await page.evaluate(() => window.wrapcam.carPoint());
+  const view = await page.locator('#view').boundingBox();
+  for (let i = 0; i < 3; i++) await page.mouse.click(view.x + 12, view.y + view.height / 2);
+  expect(await page.evaluate(() => window.wrapcam.carPoint())).toEqual(point);
+  await expect(chips).toHaveCount(3);
+
+  // The cross on a chip takes that piece off.
+  await chips.nth(2).locator('.chip-remove').click();
+  await expect(chips).toHaveText(['Red×', 'Stripe×']);
+
+  // Start over: all off, the car stays picked.
+  await page.locator('#reset-btn').click();
+  await expect(page.locator('#layers')).toBeHidden();
+  expect(await page.evaluate(() => window.wrapdecals.list.length)).toBe(0);
+  expect(await page.evaluate(() => window.wrapcam.hasCar())).toBe(true);
+
+  // Change car: the next tap picks again.
+  await page.locator('#recar-btn').click();
+  await expect(page.locator('#message')).toHaveText('Tap the car');
+  await page.mouse.click(view.x + view.width / 2, view.y + view.height / 2);
+  await expect(page.locator('.ripple')).toHaveCount(1);
 });

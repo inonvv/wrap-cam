@@ -24,6 +24,7 @@ export function createEngine(view, onLost) {
   const renderer = createRenderer(view);
   const tracker = createTracker();
   const decalLayer = document.createElement('canvas');
+  const liveryLayer = document.createElement('canvas');
   const small = document.createElement('canvas');
   const smallCtx = small.getContext('2d', { willReadFrequently: true });
 
@@ -34,12 +35,31 @@ export function createEngine(view, onLost) {
   let seed = [0.5, 0.5, 0.5]; // color at the tap
   let body = seed; // old paint color
   let needSeed = false;
+  let hold = false; // true while the photo is being studied: show it with no paint
+  let study = null; // the studied photo: paint map, car box, body color
   const stats = { maskArea: 0 };
 
+  // Fills a layer canvas with draw(ctx, width, height). False when there is nothing to show.
+  function fill(layer, draw) {
+    if (!draw || !view.width) return false;
+    layer.width = view.width;
+    layer.height = view.height;
+    draw(layer.getContext('2d'), view.width, view.height);
+    return true;
+  }
+
+  function dropStudy() {
+    study = null;
+    renderer.setStudied(false);
+    stats.study = null;
+  }
+
   function dropCar() {
+    dropStudy();
     tracker.clear();
     renderer.setMask(null);
     stats.maskArea = 0;
+    stats.box = null;
   }
 
   function findCar() {
@@ -68,6 +88,7 @@ export function createEngine(view, onLost) {
     }
     if (result.mask) renderer.setMask(result.mask, found.width, found.height);
     stats.maskArea = tracker.area;
+    stats.box = tracker.box;
     stats.maskSize = [found.width, found.height, small.width, small.height];
 
     // Old paint color, from the whole car. Live: change it slowly, no flicker.
@@ -82,7 +103,7 @@ export function createEngine(view, onLost) {
   }
 
   function findLoop() {
-    if (source && tracker.point && segmenterReady() && (!still || dirty)) {
+    if (source && tracker.point && segmenterReady() && !study && (!still || dirty)) {
       try {
         findCar();
       } catch (err) {
@@ -96,7 +117,7 @@ export function createEngine(view, onLost) {
   function drawLoop() {
     if (source) {
       const { width, height } = sizeOf(source);
-      if (width) renderer.draw(source, width, height, color, body);
+      if (width) renderer.draw(source, width, height, hold ? null : color, body);
     }
     requestAnimationFrame(drawLoop);
   }
@@ -113,6 +134,7 @@ export function createEngine(view, onLost) {
       source = el;
       still = isStill;
       dirty = true;
+      dropStudy();
       tracker.restart();
     },
     // x, y: tap position in the picture, 0 to 1.
@@ -120,6 +142,7 @@ export function createEngine(view, onLost) {
       tracker.tap(x, y);
       needSeed = true;
       dirty = true;
+      dropStudy();
     },
     dropCar,
     // Where the car is in the picture, or null.
@@ -128,21 +151,40 @@ export function createEngine(view, onLost) {
     },
     // draw(ctx, width, height) paints the stickers. null hides them.
     setDecals(draw) {
-      if (!draw || !view.width) {
-        renderer.setDecals(null);
-        return;
-      }
-      decalLayer.width = view.width;
-      decalLayer.height = view.height;
-      draw(decalLayer.getContext('2d'), view.width, view.height);
-      renderer.setDecals(decalLayer);
+      renderer.setDecals(fill(decalLayer, draw) ? decalLayer : null);
+    },
+    // draw(ctx, width, height) paints the livery pieces. null hides them.
+    setLivery(draw) {
+      renderer.setLivery(fill(liveryLayer, draw) ? liveryLayer : null);
+    },
+    // The box around the car in the picture, 0 to 1, or null.
+    // The quick outline of the car: { data, width, height } with 0 to 255, or null.
+    roughMask() {
+      const size = stats.maskSize;
+      return tracker.mask && size ? { data: tracker.mask.slice(), width: size[0], height: size[1] } : null;
+    },
+    carBox() {
+      return study ? study.box : tracker.box;
+    },
+    // on: true shows the picture with no paint, while the study runs.
+    setHold(on) {
+      hold = on;
+    },
+    // result: from study.js. The photo was studied: use its paint map from now on.
+    useStudy(result) {
+      study = result;
+      renderer.setMask(result.mask, result.width, result.height);
+      renderer.setStudied(true);
+      if (result.body) body = result.body;
+      stats.body = body;
+      stats.study = { parts: result.parts, pctPaint: result.pctPaint, seconds: result.seconds, rows: result.rows };
     },
     hasCar() {
       return tracker.point !== null;
     },
     // hex: like "#c1121f".
     setColor(hex) {
-      color = hexToRgb(hex);
+      color = hex ? hexToRgb(hex) : null;
     },
   };
 }

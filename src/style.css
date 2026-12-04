@@ -230,6 +230,9 @@ button {
 .tab:active,
 .option:active,
 #pick-btn:active,
+#recar-btn:active,
+#reset-btn:active,
+.chip button:active,
 #save-btn:active {
   transform: scale(0.94);
 }
@@ -272,10 +275,12 @@ button {
 }
 
 #pick-btn,
+#recar-btn,
+#reset-btn,
 #save-btn {
   min-height: 52px;
   border-radius: 14px;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   background: rgba(255, 255, 255, 0.18);
 }
@@ -283,6 +288,46 @@ button {
 #save-btn {
   background: #ffb300;
   color: #000;
+}
+
+/* "On the car": what the user added. Scrolls sideways. */
+#layers {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -12px;
+  padding: 2px 12px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.layers-title {
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.chip button {
+  min-height: 40px;
+  font-size: 15px;
+  background: none;
+  color: inherit;
+}
+
+.chip-name {
+  padding: 0 4px 0 14px;
+}
+
+.chip-remove {
+  padding: 0 14px 0 8px;
+  font-size: 20px;
 }
 
 /* Tool panel: one row of choices, scrolls sideways */

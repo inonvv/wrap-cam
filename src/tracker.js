@@ -12,9 +12,11 @@ export function createTracker() {
   let out = null; // smoothed mask, 0 to 255
   let lastArea = 0;
   let misses = 0;
+  let box = null; // where the car is in the picture, 0 to 1
 
   function reset() {
     anchor = null;
+    box = null;
     smooth = null;
     out = null;
     lastArea = 0;
@@ -27,6 +29,13 @@ export function createTracker() {
     },
     get area() {
       return lastArea;
+    },
+    get box() {
+      return box;
+    },
+    // The smoothed mask, 0 to 255, or null.
+    get mask() {
+      return out;
     },
     tap(x, y) {
       point = { x, y };
@@ -85,6 +94,7 @@ export function createTracker() {
       const boxY = minY / height;
       const boxW = Math.max(1, maxX - minX) / width;
       const boxH = Math.max(1, maxY - minY) / height;
+      box = { x: boxX, y: boxY, w: boxW, h: boxH };
       if (!anchor) {
         anchor = {
           u: Math.min(0.9, Math.max(0.1, (point.x - boxX) / boxW)),

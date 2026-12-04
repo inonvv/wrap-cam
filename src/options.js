@@ -2,6 +2,7 @@
 // color: paint colors. icon: a short symbol shown above the name.
 
 import { STICKERS } from './stickers.js';
+import { LIVERIES } from './livery.js';
 
 export const OPTIONS = {
   color: [
@@ -30,15 +31,6 @@ export const OPTIONS = {
     { id: 'chrome', name: 'Chrome', icon: '○' },
     { id: 'gold', name: 'Gold', icon: '✷' },
   ],
-  livery: [
-    { id: 'stripes', name: 'Race stripes', icon: '‖' },
-    { id: 'side', name: 'Side stripe', icon: '═' },
-    { id: 'twotone', name: 'Two tone', icon: '◒' },
-    { id: 'checker', name: 'Checker', icon: '▚' },
-    { id: 'flames', name: 'Flames', icon: '\u{1F525}' },
-    { id: 'camo', name: 'Camo', icon: '░' },
-    { id: 'carbon', name: 'Carbon', icon: '▓' },
-    { id: 'numbers', name: 'Race number', icon: '①' },
-  ],
+  livery: LIVERIES,
   decals: STICKERS,
 };

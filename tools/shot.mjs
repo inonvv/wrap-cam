@@ -9,10 +9,10 @@ const [photo, tapX, tapY, colorId, out] = process.argv.slice(2);
 const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 page.on('console', (msg) => {
-  if (msg.type() === 'error') console.log('console error:', msg.text());
+  if (msg.type() === 'error' || msg.type() === 'warning') console.log('console', msg.type() + ':', msg.text().slice(0, 300));
 });
 
-await page.goto('http://localhost:5173/?video=test.mp4');
+await page.goto('http://localhost:5173/?video=test.mp4&study=1');
 await page.getByRole('button', { name: 'Got it' }).click();
 await page.locator('.tab[data-mode="photo"]').click();
 await page.locator('#file').setInputFiles(photo);
@@ -27,7 +27,7 @@ const box = await page.locator('#view').evaluate((view) => {
   return { x: r.left + (r.width - w) / 2, y: r.top + (r.height - h) / 2, w, h };
 });
 await page.mouse.click(box.x + box.w * Number(tapX), box.y + box.h * Number(tapY));
-await page.locator('#status', { hasText: 'Car found' }).waitFor({ timeout: 60000 });
+await page.locator('#status', { hasText: 'Car ready' }).waitFor({ timeout: 300000 });
 await page.locator(`#panel .option[data-id="${colorId}"]`).click();
 await page.waitForTimeout(600);
 
@@ -48,7 +48,21 @@ if (stickers.length) {
   await page.waitForTimeout(400);
 }
 
-console.log('stats', JSON.stringify(await page.evaluate(() => window.wrapcam.stats)));
+// Optional: LIVERY=top,side picks livery choices.
+if (process.env.LIVERY) {
+  await page.locator('.tool[data-tool="livery"]').click();
+  for (const id of process.env.LIVERY.split(',')) {
+    await page.locator(`#panel .option[data-id="${id}"]`).click();
+    console.log('livery', id, 'message:', await page.locator('#message').textContent());
+  }
+  await page.waitForTimeout(500);
+}
+console.log('stats', JSON.stringify(await page.evaluate(() => ({ ...window.wrapcam.stats, study: { ...window.wrapcam.stats.study, rows: undefined } }))));
+if (process.env.ROWS) {
+  const rows = await page.evaluate((all) => window.wrapcam.stats.study.rows.filter((r) => all || !r.paint), process.env.ROWS === 'all');
+  for (const r of rows) console.log('row', JSON.stringify(r));
+}
+console.log('isolated', await page.evaluate(() => crossOriginIsolated));
 await page.screenshot({ path: out });
 await browser.close();
 console.log('saved', out);

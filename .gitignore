@@ -9,3 +9,8 @@ playwright-report
 # Local session notes and private test photos
 .claude/
 test-photos/
+
+# Training data and runs (large, downloaded)
+training/data/
+training/runs/
+training/.venv/

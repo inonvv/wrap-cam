@@ -22,6 +22,9 @@ uniform float uOn;        // 1.0 when paint is on
 uniform float uCar;       // 1.0 when a car mask exists
 uniform sampler2D uDecals; // stickers, same size as the picture
 uniform float uStickers;  // 1.0 when stickers are shown
+uniform sampler2D uLivery; // livery pattern, same shape as the picture
+uniform float uPattern;   // 1.0 when a livery is shown
+uniform float uStudied;   // 1.0 when the mask holds only the paint parts
 
 float luma(vec3 c) {
   return dot(c, vec3(0.299, 0.587, 0.114));
@@ -59,7 +62,7 @@ float maskAt(vec2 uv, vec3 center) {
 }
 
 // The new paint for one pixel. Returns the color, and in w how much to use.
-vec4 paintOn(vec3 src, vec3 light, float l) {
+vec4 paintOn(vec3 src, vec3 light, float l, vec3 color) {
   float y = luma(src);
   float bodyY = luma(uBody);
   vec2 srcTone = tone(src);
@@ -75,6 +78,8 @@ vec4 paintOn(vec3 src, vec3 light, float l) {
   likeNeutral *= mix(1.0, darker, smoothstep(0.25, 0.45, bodyY));
   float colored = smoothstep(0.12, 0.3, length(bodyTone));
   float paint = mix(likeNeutral, likeColored, colored);
+  // A studied photo: the mask already left out glass, lights and trim.
+  if (uStudied > 0.5) paint = 1.0;
 
   // Real paint: the new color takes the shade of the old paint,
   // and the shine on top keeps the color of the light.
@@ -89,7 +94,7 @@ vec4 paintOn(vec3 src, vec3 light, float l) {
 
   // A car in a dark scene stays dark after the new paint.
   float scene = 0.45 + 0.55 * sqrt(body);
-  vec3 base = toLight(uColor) * shade * scene;
+  vec3 base = toLight(color) * shade * scene;
 
   // Light above the shade is shine: sky, lamps, sun. It stays on top.
   float shineAmount = max(l - shade * body, 0.0);
@@ -115,9 +120,17 @@ void main() {
   float l = luma(light);
   float mask = uCar > 0.5 ? smoothstep(0.45, 0.7, maskAt(vUv, src)) : 0.0;
 
-  if (uOn > 0.5) {
-    vec4 painted = paintOn(src, light, l);
-    result = mix(src, painted.rgb, mask * painted.w);
+  // The livery is paint too: it goes where the pattern is, over the new color.
+  vec3 color = uColor;
+  float amount = uOn;
+  if (uPattern > 0.5) {
+    vec4 pattern = texture2D(uLivery, vUv);
+    color = uOn > 0.5 ? mix(uColor, pattern.rgb, pattern.a) : pattern.rgb;
+    amount = max(amount, pattern.a);
+  }
+  if (amount > 0.001) {
+    vec4 painted = paintOn(src, light, l, color);
+    result = mix(src, painted.rgb, mask * painted.w * amount);
   }
 
   if (uStickers > 0.5) {
